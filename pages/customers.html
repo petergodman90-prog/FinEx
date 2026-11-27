@@ -365,7 +365,7 @@
                     <div>
                         <p class="customers-kicker">CUSTOMER RECORDS</p>
                         <h2 id="customers-directory-title">Customer Directory</h2>
-                        <p>Search covers matching customer records. Sorting applies to the current page; the API returns pages by most recently added.</p>
+                        <p>Search by partial customer name, or exact email/phone. Sorting applies to the current page; the API returns pages by most recently added.</p>
                     </div>
                     <button type="button" class="customers-secondary-button" id="refresh-customers">Refresh</button>
                 </div>
@@ -373,15 +373,15 @@
                 <div class="customers-toolbar">
                     <label class="customers-search" for="customer-search">
                         <span>Search customers</span>
-                        <input type="search" id="customer-search" placeholder="Name, email, or phone" aria-controls="customers-body">
+                        <input type="search" id="customer-search" maxlength="200" placeholder="Partial name, exact email or phone" aria-controls="customers-body">
                     </label>
                     <label class="customers-sort" for="customer-sort">
                         <span>Sort current page</span>
                         <select id="customer-sort" aria-controls="customers-body">
-                            <option value="created-desc">Recently added</option>
-                            <option value="created-asc">Oldest added</option>
-                            <option value="name-asc">Customer name A–Z</option>
-                            <option value="name-desc">Customer name Z–A</option>
+                            <option value="created-desc">Recently added (newest first)</option>
+                            <option value="created-asc">Oldest added (this page only)</option>
+                            <option value="name-asc">Customer name A–Z (this page only)</option>
+                            <option value="name-desc">Customer name Z–A (this page only)</option>
                             <option value="transaction-desc" disabled>Most recent transaction (not available)</option>
                             <option value="transaction-asc" disabled>Oldest transaction (not available)</option>
                         </select>

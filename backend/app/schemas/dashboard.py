@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -35,3 +35,16 @@ class DashboardMetrics(BaseModel):
     upstream_pending: list[str] = Field(
         default_factory=lambda: ["revenue_30d", "receivables_outstanding"]
     )
+
+
+class DashboardFinancialSummary(BaseModel):
+    start_date: date
+    end_date: date
+    revenue_total: Decimal
+    cogs_total: Decimal
+    operating_expense_total: Decimal
+    gross_profit: Decimal
+    net_profit: Decimal
+    total_expenses: Decimal
+    currency: str
+    has_activity: bool

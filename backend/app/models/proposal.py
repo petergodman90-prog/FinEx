@@ -12,7 +12,18 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Numeric, String, Text, text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,8 +87,15 @@ class Proposal(Base, OrgScopedMixin, TimestampMixin, SoftDeleteMixin):
         DateTime(timezone=True), nullable=True
     )
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    journal_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True
+    )
+    posting_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    posting_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    posting_retryable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     __table_args__ = (
+        UniqueConstraint("journal_entry_id", name="uq_proposals_journal_entry_id"),
         Index(
             "uq_proposals_org_idem_pending",
             "org_id",

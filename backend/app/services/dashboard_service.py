@@ -9,15 +9,18 @@ guessing.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import TokenPayload
 from app.models.customer import Customer
+from app.models.organization import Organization
 from app.models.proposal import Proposal, ProposalStatus
 from app.models.touchpoint import Touchpoint
+from app.services import ledger_service
+from app.services.errors import DomainValidationError
 
 _RECENT_LIMIT = 10
 
@@ -116,4 +119,34 @@ async def get_metrics(session: AsyncSession, actor: TokenPayload) -> dict:
             }
             for tp, customer_name in recent_rows
         ],
+    }
+
+
+async def get_financial_summary(
+    session: AsyncSession,
+    actor: TokenPayload,
+    *,
+    start: date,
+    end: date,
+) -> dict:
+    if start > end:
+        raise DomainValidationError("start date must not be later than end date")
+
+    report = await ledger_service.profit_and_loss(
+        session, actor.org_id, start=start, end=end
+    )
+    currency = await session.scalar(
+        select(Organization.currency).where(Organization.id == actor.org_id)
+    )
+    return {
+        "start_date": report.period_start,
+        "end_date": report.period_end,
+        "revenue_total": report.revenue_total,
+        "cogs_total": report.cogs_total,
+        "operating_expense_total": report.operating_expense_total,
+        "gross_profit": report.gross_profit,
+        "net_profit": report.net_profit,
+        "total_expenses": report.total_expenses,
+        "currency": currency or "",
+        "has_activity": report.has_activity,
     }

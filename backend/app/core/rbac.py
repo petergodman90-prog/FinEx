@@ -42,6 +42,10 @@ PERMISSIONS: dict[str, set[Role]] = {
     "customers:read": {Role.VIEWER, Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
     "customers:write": {Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
     "customers:delete": {Role.MANAGER, Role.ADMIN, Role.OWNER},
+    # Products & stock
+    "products:read": {Role.VIEWER, Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
+    "products:write": {Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
+    "stock:write": {Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
     # Proposals
     "proposals:read": {Role.VIEWER, Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},
     "proposals:create": {Role.STAFF, Role.MANAGER, Role.ADMIN, Role.OWNER},

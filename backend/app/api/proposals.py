@@ -120,6 +120,21 @@ async def approve_proposal(
 
 
 @router.post(
+    "/{proposal_id}/retry-posting",
+    response_model=ProposalOut,
+    dependencies=[Depends(require_permission("proposals:approve"))],
+)
+async def retry_proposal_posting(
+    proposal_id: uuid.UUID,
+    user: TokenPayload = Depends(get_current_user),
+    session: AsyncSession = Depends(get_rls_session),
+) -> ProposalOut:
+    """Retry an approved proposal whose previous ledger posting was retryable."""
+    proposal = await proposal_service.retry_proposal_posting(session, proposal_id, user)
+    return proposal_service.serialize_proposal(proposal)
+
+
+@router.post(
     "/{proposal_id}/reject",
     response_model=ProposalOut,
     dependencies=[Depends(require_permission("proposals:approve"))],

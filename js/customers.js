@@ -28,6 +28,8 @@
     let customers = [];
     let customerTotal = 0;
     let customerOffset = 0;
+    let customerPageLimit = CUSTOMER_PAGE_SIZE;
+    let customerAppliedQuery = "";
     let customerRequestSequence = 0;
     let searchDebounceTimer = null;
     let customerLoadState = "loading";
@@ -111,6 +113,31 @@
         return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId || "");
     }
 
+    function currentCustomerQuery() {
+        return customerSearch ? customerSearch.value.trim() : "";
+    }
+
+    function clearSearchDebounceTimer() {
+        if (searchDebounceTimer !== null) {
+            window.clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = null;
+        }
+    }
+
+    function updateCustomerPagination() {
+        const totalPages = Math.max(1, Math.ceil(customerTotal / customerPageLimit));
+        const currentPage = Math.min(totalPages, Math.floor(customerOffset / customerPageLimit) + 1);
+        if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${totalPages}`;
+
+        const unavailable = customerLoadState !== "loaded";
+        if (previousPageButton) {
+            previousPageButton.disabled = unavailable || customerOffset <= 0;
+        }
+        if (nextPageButton) {
+            nextPageButton.disabled = unavailable || customerOffset + customerPageLimit >= customerTotal;
+        }
+    }
+
     function appendStateRow(message) {
         if (!customerBody) return;
         const row = document.createElement("tr");
@@ -129,26 +156,21 @@
         if (customerLoadState === "loading") {
             appendStateRow("Loading customers…");
             if (customerResultsCount) customerResultsCount.textContent = "Loading customer records…";
+            updateCustomerPagination();
             return;
         }
 
         if (customerLoadState === "error") {
             appendStateRow("Customer records could not be loaded. Use Refresh to try again.");
             if (customerResultsCount) customerResultsCount.textContent = "Customer list unavailable";
+            updateCustomerPagination();
             return;
         }
 
-        const query = customerSearch ? customerSearch.value.trim().toLocaleLowerCase() : "";
-        const visibleCustomers = customers.filter(function (customer) {
-            const searchableText = [customer.name, customer.email, customer.phone]
-                .filter(Boolean)
-                .join(" ")
-                .toLocaleLowerCase();
-            return searchableText.includes(query);
-        });
-
+        const query = customerAppliedQuery;
+        const sortedCustomers = customers.slice();
         const sortMode = customerSort ? customerSort.value : "created-desc";
-        visibleCustomers.sort(function (left, right) {
+        sortedCustomers.sort(function (left, right) {
             if (sortMode === "name-asc" || sortMode === "name-desc") {
                 const result = (left.name || "").localeCompare(right.name || "", undefined, { sensitivity: "base" });
                 return sortMode === "name-asc" ? result : -result;
@@ -165,19 +187,32 @@
         });
 
         if (customerResultsCount) {
-            customerResultsCount.textContent = `Showing ${visibleCustomers.length} of ${customers.length} loaded records`;
+            if (!sortedCustomers.length) {
+                customerResultsCount.textContent = customerTotal === 0
+                    ? (query ? `No customers match “${query}”.` : "No customers yet.")
+                    : "No customers on this page.";
+            } else {
+                const firstRecord = customerOffset + 1;
+                const lastRecord = customerOffset + sortedCustomers.length;
+                customerResultsCount.textContent =
+                    `Showing ${firstRecord}–${lastRecord} of ${customerTotal} customer${customerTotal === 1 ? "" : "s"}`;
+            }
         }
 
-        if (!visibleCustomers.length) {
-            const emptyMessage = customers.length === 0
-                ? "No customers yet. Choose Add Customer to create the first record."
-                : `No loaded customers match “${customerSearch.value.trim()}”.`;
+        updateCustomerPagination();
+
+        if (!sortedCustomers.length) {
+            const emptyMessage = customerTotal === 0
+                ? (query
+                    ? `No customers match “${query}”.`
+                    : "No customers yet. Choose Add Customer to create the first record.")
+                : "No customers on this page.";
             appendStateRow(emptyMessage);
             return;
         }
 
         customerBody.replaceChildren();
-        visibleCustomers.forEach(function (customer) {
+        sortedCustomers.forEach(function (customer) {
             const row = document.createElement("tr");
             const nameCell = document.createElement("td");
             nameCell.className = "customer-name-cell";
@@ -225,23 +260,98 @@
     }
 
     async function loadCustomers() {
+        const query = currentCustomerQuery();
+        const requestSequence = ++customerRequestSequence;
+        customerAppliedQuery = query;
+
         customerLoadState = "loading";
         renderCustomers();
 
+        const parameters = new URLSearchParams({
+            limit: String(CUSTOMER_PAGE_SIZE),
+            offset: String(customerOffset)
+        });
+        if (query) {
+            parameters.set("q", query);
+        }
+
+        let page;
         try {
-            const page = await API.request("/customers?limit=50");
+            page = await API.request(`/customers?${parameters.toString()}`);
+            if (requestSequence !== customerRequestSequence) return false;
             if (!page || !Array.isArray(page.items)) {
                 throw new Error("The customer list response was not in the expected format.");
             }
-            customers = page.items;
-            customerLoadState = "loaded";
-            renderCustomers();
-            return true;
         } catch (error) {
+            if (requestSequence !== customerRequestSequence) return false;
             customerLoadState = "error";
             renderCustomers();
             throw error;
         }
+
+        const responseTotal = Number(page.total);
+        const responseLimit = Number(page.limit);
+        const responseOffset = Number(page.offset);
+        const total = Number.isFinite(responseTotal) && responseTotal >= 0
+            ? responseTotal
+            : page.items.length;
+        const limit = Number.isFinite(responseLimit) && responseLimit > 0
+            ? responseLimit
+            : CUSTOMER_PAGE_SIZE;
+        const offset = Number.isFinite(responseOffset) && responseOffset >= 0
+            ? responseOffset
+            : customerOffset;
+        const lastOffset = Math.max(0, (Math.ceil(total / limit) - 1) * limit);
+
+        if (offset > lastOffset) {
+            customerOffset = lastOffset;
+            return loadCustomers();
+        }
+
+        customers = page.items;
+        customerTotal = total;
+        customerPageLimit = limit;
+        customerOffset = offset;
+        customerLoadState = "loaded";
+        renderCustomers();
+        return true;
+    }
+
+    async function requestCustomerPage() {
+        try {
+            return await loadCustomers();
+        } catch (error) {
+            if (!handleAuthError(error)) {
+                showMessage("Customer records could not be loaded. Use Refresh to try again.", true);
+            }
+            return false;
+        }
+    }
+
+    function handleCustomerSearchInput() {
+        customerRequestSequence += 1;
+        clearSearchDebounceTimer();
+        searchDebounceTimer = window.setTimeout(function () {
+            searchDebounceTimer = null;
+            customerOffset = 0;
+            void requestCustomerPage();
+        }, SEARCH_DEBOUNCE_MS);
+    }
+
+    function changeCustomerPage(direction) {
+        clearSearchDebounceTimer();
+
+        if (currentCustomerQuery() !== customerAppliedQuery) {
+            customerOffset = 0;
+        } else {
+            const lastOffset = Math.max(0, (Math.ceil(customerTotal / customerPageLimit) - 1) * customerPageLimit);
+            const requestedOffset = direction === "next"
+                ? customerOffset + customerPageLimit
+                : customerOffset - customerPageLimit;
+            customerOffset = Math.min(Math.max(0, requestedOffset), lastOffset);
+        }
+
+        void requestCustomerPage();
     }
 
     async function loadMetrics() {
@@ -266,6 +376,11 @@
         if (!API) {
             showMessage("Customer services are unavailable right now.", true);
             return;
+        }
+
+        clearSearchDebounceTimer();
+        if (currentCustomerQuery() !== customerAppliedQuery) {
+            customerOffset = 0;
         }
 
         if (refreshButton) refreshButton.disabled = true;
@@ -298,9 +413,15 @@
             customers = customers.filter(function (item) {
                 return item.id !== customer.id;
             });
+            customerTotal = Math.max(0, customerTotal - 1);
+            const lastOffset = Math.max(0, (Math.ceil(customerTotal / customerPageLimit) - 1) * customerPageLimit);
+            if (customerOffset > lastOffset) {
+                customerOffset = lastOffset;
+            }
             customerLoadState = "loaded";
             renderCustomers();
 
+            clearSearchDebounceTimer();
             const results = await Promise.allSettled([loadCustomers(), loadMetrics()]);
             const refreshFailed = results.some(function (result) {
                 return result.status === "rejected";
@@ -538,10 +659,14 @@
                     customerDialog.removeAttribute("open");
                 }
 
+                clearSearchDebounceTimer();
                 if (dialogMode === "edit" && savedCustomer) {
                     customers = customers.map(function (item) {
                         return item.id === savedCustomer.id ? savedCustomer : item;
                     });
+                }
+                if (dialogMode === "create" || currentCustomerQuery() !== customerAppliedQuery) {
+                    customerOffset = 0;
                 }
                 const results = dialogMode === "edit"
                     ? await Promise.allSettled([loadCustomers()])
@@ -628,8 +753,14 @@
     customerDialog?.addEventListener("cancel", function (event) {
         if (submitInProgress) event.preventDefault();
     });
-    customerSearch?.addEventListener("input", renderCustomers);
+    customerSearch?.addEventListener("input", handleCustomerSearchInput);
     customerSort?.addEventListener("change", renderCustomers);
+    previousPageButton?.addEventListener("click", function () {
+        changeCustomerPage("previous");
+    });
+    nextPageButton?.addEventListener("click", function () {
+        changeCustomerPage("next");
+    });
     refreshButton?.addEventListener("click", function () {
         refreshCustomerData(true);
     });

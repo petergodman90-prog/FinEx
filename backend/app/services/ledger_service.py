@@ -129,6 +129,14 @@ class ProfitAndLossReport:
     cogs_lines: list[ReportLine]
     operating_expense_lines: list[ReportLine]
 
+    @property
+    def total_expenses(self) -> Decimal:
+        return self.cogs_total + self.operating_expense_total
+
+    @property
+    def has_activity(self) -> bool:
+        return bool(self.revenue_lines or self.cogs_lines or self.operating_expense_lines)
+
 
 @dataclass(frozen=True)
 class BalanceSheetReport:
@@ -460,6 +468,32 @@ async def stock_quantity(
         {"org": org_id, "id": product_id},
     )
     return Decimal(value or 0)
+
+
+async def stock_movement_ids_for_source(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    product_id: uuid.UUID,
+    *,
+    source_type: str,
+    source_id: uuid.UUID,
+) -> list[uuid.UUID]:
+    """Read movement identifiers for an already-posted source event."""
+    rows = await session.scalars(
+        text(
+            "SELECT id FROM ledger.stock_movements "
+            "WHERE org_id = :org AND product_id = CAST(:product AS uuid) "
+            "AND source_type = :source_type AND source_id = CAST(:source AS uuid) "
+            "ORDER BY created_at, id"
+        ),
+        {
+            "org": org_id,
+            "product": product_id,
+            "source_type": source_type,
+            "source": source_id,
+        },
+    )
+    return list(rows)
 
 
 async def list_stock_levels(

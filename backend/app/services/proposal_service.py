@@ -28,6 +28,8 @@ from app.models.proposal import Proposal, ProposalStatus
 from app.schemas.proposal import ProposalCreate, ProposalOut
 from app.services import audit_service
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError
+from app.services import posting_service
+from app.services.posting_service import PostingError
 
 
 # ── Helpers ────────────────────────────────────────────────
@@ -73,6 +75,11 @@ def serialize_proposal(proposal: Proposal) -> ProposalOut:
         decided_by_id=proposal.decided_by_id,
         decided_at=proposal.decided_at,
         decision_note=proposal.decision_note,
+        journal_entry_id=proposal.journal_entry_id,
+        posting_error=proposal.posting_error_message,
+        posting_error_code=proposal.posting_error_code,
+        posting_error_message=proposal.posting_error_message,
+        posting_retryable=proposal.posting_retryable,
         created_at=proposal.created_at,
         updated_at=proposal.updated_at,
     )
@@ -115,6 +122,85 @@ async def get_proposal(
     )
     if proposal is None:
         raise NotFoundError("Proposal not found")
+    return proposal
+
+
+async def _get_proposal_for_update(
+    session: AsyncSession, actor: TokenPayload, proposal_id: uuid.UUID
+) -> Proposal:
+    proposal = await session.scalar(
+        select(Proposal)
+        .where(
+            Proposal.id == proposal_id,
+            Proposal.org_id == actor.org_id,
+            Proposal.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if proposal is None:
+        raise NotFoundError("Proposal not found")
+    return proposal
+
+
+async def _post_approved_proposal(
+    session: AsyncSession, proposal: Proposal, actor: TokenPayload
+) -> Proposal:
+    """Post a decided proposal, preserving approval if posting fails.
+
+    Manual proposals are informational and remain ``approved`` without a
+    journal entry. The posting service owns all financial validation,
+    transaction savepoints and ledger idempotency.
+    """
+    if proposal.proposal_type.strip().lower() == "manual":
+        return proposal
+
+    try:
+        result = await posting_service.post_proposal(
+            session,
+            org_id=actor.org_id,
+            proposal_id=proposal.id,
+            proposal_type=proposal.proposal_type,
+            payload=proposal.payload,
+            amount=proposal.amount,
+            currency=proposal.currency,
+            requested_by=uuid.UUID(actor.sub),
+            role=actor.role,
+        )
+    except PostingError as exc:
+        # Posting service failures either occur before writes or are raised
+        # after its nested posting transaction has rolled back.
+        proposal.status = ProposalStatus.APPROVED.value
+        proposal.journal_entry_id = None
+        proposal.posting_error_code = exc.code
+        proposal.posting_error_message = str(exc)
+        proposal.posting_retryable = exc.retryable
+        await session.flush()
+        await session.refresh(proposal)
+        await audit_service.record(
+            session,
+            action="proposal.posting_failed",
+            entity_type="proposal",
+            entity_id=proposal.id,
+            after_state=_audit_snapshot(proposal),
+            meta={"code": exc.code, "retryable": exc.retryable},
+        )
+        return proposal
+
+    proposal.status = ProposalStatus.APPLIED.value
+    proposal.journal_entry_id = result.journal_entry_id
+    proposal.posting_error_code = None
+    proposal.posting_error_message = None
+    proposal.posting_retryable = None
+    await session.flush()
+    await session.refresh(proposal)
+    await audit_service.record(
+        session,
+        action="proposal.applied",
+        entity_type="proposal",
+        entity_id=proposal.id,
+        after_state=_audit_snapshot(proposal),
+        meta={"journal_entry_id": str(result.journal_entry_id)},
+    )
     return proposal
 
 
@@ -183,7 +269,7 @@ async def _decide(
     approve: bool,
     note: str | None,
 ) -> Proposal:
-    proposal = await get_proposal(session, actor, proposal_id)
+    proposal = await _get_proposal_for_update(session, actor, proposal_id)
     if proposal.status != ProposalStatus.PENDING.value:
         raise ConflictError(
             f"Proposal is '{proposal.status}' and can no longer be decided"
@@ -224,6 +310,8 @@ async def _decide(
         after_state=_audit_snapshot(proposal),
         meta={"note": note},
     )
+    if approve:
+        return await _post_approved_proposal(session, proposal, actor)
     return proposal
 
 
@@ -234,6 +322,26 @@ async def approve_proposal(
     note: str | None = None,
 ) -> Proposal:
     return await _decide(session, proposal_id, actor, approve=True, note=note)
+
+
+async def retry_proposal_posting(
+    session: AsyncSession, proposal_id: uuid.UUID, actor: TokenPayload
+) -> Proposal:
+    """Retry a retryable failed posting without changing its original approval."""
+    proposal = await _get_proposal_for_update(session, actor, proposal_id)
+    if (
+        proposal.status != ProposalStatus.APPROVED.value
+        or proposal.journal_entry_id is not None
+    ):
+        raise ConflictError("Only approved, unposted proposals can be retried")
+    if proposal.proposal_type.strip().lower() == "manual":
+        raise ConflictError("Manual proposals are informational and are not posted")
+    # Rows approved before posting outcome columns were introduced have no
+    # retry metadata. Permit those legacy approvals to enter the same
+    # idempotent posting path; explicitly non-retryable failures stay blocked.
+    if proposal.posting_retryable is False:
+        raise ConflictError("This proposal's posting failure is not retryable")
+    return await _post_approved_proposal(session, proposal, actor)
 
 
 async def reject_proposal(

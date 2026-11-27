@@ -464,11 +464,16 @@
                         <span class="card-icon revenue-icon">↗</span>
                     </div>
 
-                    <h3 id="total-revenue">₦0.00</h3>
+                    <h3 id="total-revenue">—</h3>
 
                     <div class="card-bottom">
                         <span class="trend-badge">Revenue</span>
-                        <span class="card-caption">Total recorded sales</span>
+                        <span
+                            class="card-caption"
+                            id="financial-summary-period"
+                            role="status"
+                            aria-live="polite"
+                        >Loading financial summary…</span>
                     </div>
 
                     <div class="card-decoration"></div>
@@ -499,7 +504,7 @@
                         <span class="card-icon expenses-icon">↘</span>
                     </div>
 
-                    <h3 id="total-expenses">₦0.00</h3>
+                    <h3 id="total-expenses">—</h3>
 
                     <div class="card-bottom">
                         <span class="card-caption">Business expenses</span>
@@ -515,7 +520,7 @@
                         <span class="card-icon profit-icon">◈</span>
                     </div>
 
-                    <h3 id="net-profit">₦0.00</h3>
+                    <h3 id="net-profit">—</h3>
 
                     <div class="card-bottom">
                         <span class="card-caption">Revenue minus expenses</span>
@@ -600,7 +605,7 @@
 
                         <div class="snapshot-details">
                             <span>Total Revenue</span>
-                            <strong id="snapshot-revenue">₦0.00</strong>
+                            <strong id="snapshot-revenue">—</strong>
                         </div>
 
                     </div>
@@ -611,7 +616,7 @@
 
                         <div class="snapshot-details">
                             <span>Total Expenses</span>
-                            <strong id="snapshot-expenses">₦0.00</strong>
+                            <strong id="snapshot-expenses">—</strong>
                         </div>
 
                     </div>
@@ -622,7 +627,7 @@
 
                         <div class="snapshot-details">
                             <span>Net Profit</span>
-                            <strong id="snapshot-profit">₦0.00</strong>
+                            <strong id="snapshot-profit">—</strong>
                         </div>
 
                     </div>
@@ -790,39 +795,205 @@
                     </button>
                 </div>
 
-                <form class="live-form" id="proposal-form">
-                    <input
-                        id="proposal-title"
-                        name="title"
-                        type="text"
-                        placeholder="Proposal title"
-                        maxlength="200"
-                        required
-                    >
-                    <input
-                        id="proposal-amount"
-                        name="amount"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="Amount (optional)"
-                    >
-                    <select id="proposal-type" name="proposal_type">
-                        <option value="manual">Manual</option>
-                        <option value="purchase">Purchase</option>
-                        <option value="expense">Expense</option>
-                    </select>
-                    <button type="submit" class="text-button">Create proposal</button>
+                <form class="live-form expense-form" id="expense-proposal-form" novalidate>
+                    <div class="expense-form-intro">
+                        <h4>New expense proposal</h4>
+                        <p>Capture a structured expense for approval. Creating a proposal does not post to the ledger.</p>
+                    </div>
+
+                    <div class="expense-form-grid">
+                        <label class="expense-field expense-field-wide" for="expense-vendor">
+                            <span>Vendor / payee <span class="expense-required" aria-hidden="true">*</span></span>
+                            <input
+                                id="expense-vendor"
+                                name="vendor"
+                                type="text"
+                                maxlength="200"
+                                autocomplete="organization"
+                                aria-describedby="expense-form-error"
+                                required
+                            >
+                        </label>
+
+                        <label class="expense-field" for="expense-amount">
+                            <span>Amount <span class="expense-required" aria-hidden="true">*</span></span>
+                            <input
+                                id="expense-amount"
+                                name="amount"
+                                type="number"
+                                min="0.01"
+                                max="999999999999.99"
+                                step="0.01"
+                                inputmode="decimal"
+                                aria-describedby="expense-amount-help expense-form-error"
+                                required
+                            >
+                            <span class="expense-field-help" id="expense-amount-help">Positive amount, up to two decimal places.</span>
+                        </label>
+
+                        <label class="expense-field" for="expense-currency">
+                            <span>Currency <span class="expense-required" aria-hidden="true">*</span></span>
+                            <input
+                                id="expense-currency"
+                                name="currency"
+                                type="text"
+                                value="NGN"
+                                maxlength="3"
+                                pattern="[A-Za-z]{3}"
+                                autocomplete="off"
+                                spellcheck="false"
+                                aria-describedby="expense-currency-help expense-form-error"
+                                required
+                            >
+                            <span class="expense-field-help" id="expense-currency-help">Three-letter ISO code. Defaults to NGN.</span>
+                        </label>
+
+                        <label class="expense-field" for="expense-date">
+                            <span>Expense date <span class="expense-required" aria-hidden="true">*</span></span>
+                            <input
+                                id="expense-date"
+                                name="effective_at"
+                                type="date"
+                                aria-describedby="expense-date-help expense-form-error"
+                                required
+                            >
+                            <span class="expense-field-help" id="expense-date-help">Used as the accounting effective date.</span>
+                        </label>
+
+                        <label class="expense-field" for="expense-category">
+                            <span>Category <span class="expense-required" aria-hidden="true">*</span></span>
+                            <select
+                                id="expense-category"
+                                name="category"
+                                aria-describedby="expense-form-error"
+                                required
+                            >
+                                <option value="">Select a category</option>
+                                <option value="rent">Rent</option>
+                                <option value="utilities">Utilities</option>
+                                <option value="salaries">Salaries / payroll</option>
+                                <option value="marketing">Marketing / advertising</option>
+                                <option value="bad_debt">Bad debt</option>
+                                <option value="bank_charges">Bank charges</option>
+                                <option value="inventory_variance">Inventory variance</option>
+                                <option value="other">Other / operating</option>
+                            </select>
+                        </label>
+
+                        <label class="expense-field" for="expense-payment-method">
+                            <span>Payment method</span>
+                            <select
+                                id="expense-payment-method"
+                                name="payment_method"
+                                aria-describedby="expense-payment-help expense-form-error"
+                            >
+                                <option value="cash">Cash — account 1000</option>
+                            </select>
+                            <span class="expense-field-help" id="expense-payment-help">Only cash expenses are supported in this stage.</span>
+                        </label>
+
+                        <label class="expense-field expense-field-wide" for="expense-description">
+                            <span>Description <span class="expense-optional">Optional</span></span>
+                            <textarea
+                                id="expense-description"
+                                name="description"
+                                rows="3"
+                                maxlength="2000"
+                                aria-describedby="expense-description-help expense-form-error"
+                            ></textarea>
+                            <span class="expense-field-help" id="expense-description-help">Up to 2,000 characters.</span>
+                        </label>
+                    </div>
+
+                    <p class="expense-form-error" id="expense-form-error" role="alert" hidden></p>
+
+                    <div class="expense-form-footer">
+                        <div class="expense-attachment" aria-describedby="expense-attachment-note">
+                            <span class="expense-attachment-icon" aria-hidden="true">▧</span>
+                            <span class="expense-attachment-copy">
+                                <strong>Receipt image</strong>
+                                <span id="expense-attachment-note">Uploads are not available yet. Secure backend document storage must be implemented first.</span>
+                            </span>
+                            <button
+                                type="button"
+                                class="expense-attachment-button"
+                                disabled
+                                aria-describedby="expense-attachment-note"
+                            >
+                                Attach receipt
+                            </button>
+                        </div>
+
+                        <button type="submit" class="expense-submit">Create expense proposal</button>
+                    </div>
                 </form>
 
-                <div class="table-wrapper">
-                    <table>
+                <div class="proposals-toolbar">
+                    <div
+                        class="proposal-filters"
+                        id="proposal-filters"
+                        role="group"
+                        aria-label="Filter proposals by status"
+                        aria-controls="proposals-body"
+                    >
+                        <button
+                            type="button"
+                            class="proposal-filter"
+                            data-proposal-status="pending"
+                            aria-pressed="true"
+                        >
+                            Pending
+                        </button>
+                        <button
+                            type="button"
+                            class="proposal-filter"
+                            data-proposal-status="approved"
+                            aria-pressed="false"
+                        >
+                            Approved
+                        </button>
+                        <button
+                            type="button"
+                            class="proposal-filter"
+                            data-proposal-status="rejected"
+                            aria-pressed="false"
+                        >
+                            Rejected
+                        </button>
+                        <button
+                            type="button"
+                            class="proposal-filter"
+                            data-proposal-status="expired"
+                            aria-pressed="false"
+                        >
+                            Expired
+                        </button>
+                        <button
+                            type="button"
+                            class="proposal-filter"
+                            data-proposal-status="all"
+                            aria-pressed="false"
+                        >
+                            All
+                        </button>
+                    </div>
+                    <p
+                        class="proposals-results-count"
+                        id="proposals-results-count"
+                        aria-live="polite"
+                    >
+                        Loading proposals…
+                    </p>
+                </div>
+
+                <div class="table-wrapper proposals-table-wrap">
+                    <table class="transactions-table proposals-table">
                         <thead>
                             <tr>
-                                <th>Proposal</th>
-                                <th>Amount</th>
-                                <th>Status</th>
-                                <th>Actions</th>
+                                <th scope="col">Proposal</th>
+                                <th scope="col">Amount</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="proposals-body">
@@ -833,6 +1004,67 @@
                     </table>
                 </div>
 
+                <nav class="proposals-pagination" aria-label="Proposal list pagination">
+                    <button
+                        type="button"
+                        class="setting-button"
+                        id="proposals-previous-page"
+                        aria-label="Previous proposal page"
+                        disabled
+                    >
+                        Previous
+                    </button>
+                    <span
+                        class="proposals-page-status"
+                        id="proposals-page-status"
+                        aria-live="polite"
+                    >
+                        Page 1 of 1
+                    </span>
+                    <button
+                        type="button"
+                        class="setting-button"
+                        id="proposals-next-page"
+                        aria-label="Next proposal page"
+                        disabled
+                    >
+                        Next
+                    </button>
+                </nav>
+
+            </section>
+
+
+            <!-- PRODUCTS & STOCK -->
+            <section class="panel transactions-panel product-management-panel" id="products">
+                <div class="panel-header transactions-header">
+                    <div>
+                        <h3>Products &amp; Stock</h3>
+                        <p>Manage products and record opening inventory.</p>
+                    </div>
+                    <button type="button" class="text-button" id="add-product-button">
+                        Add Product <span aria-hidden="true">＋</span>
+                    </button>
+                </div>
+
+                <p class="product-list-message" id="product-list-message" role="status" aria-live="polite">
+                    Loading products…
+                </p>
+                <div class="table-wrapper product-table-wrap" id="stock-adjustment">
+                    <table class="transactions-table product-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Product</th>
+                                <th scope="col">Selling price</th>
+                                <th scope="col">Available stock</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="products-body">
+                            <tr><td colspan="4">Loading products…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
 
@@ -864,11 +1096,11 @@
                         <span class="action-arrow">→</span>
                     </button>
 
-                    <button type="button" class="quick-action" data-action="product" disabled title="Product setup is not connected yet.">
+                    <button type="button" class="quick-action" data-action="product" id="quick-add-product">
                         <span class="quick-action-icon product-action-icon">▤</span>
                         <span>
                             <strong>Add Product</strong>
-                            <small>Coming soon</small>
+                            <small>Create a product</small>
                         </span>
                         <span class="action-arrow">→</span>
                     </button>
@@ -897,6 +1129,149 @@
         aria-live="polite"
         hidden
     ></div>
+
+
+    <!-- PRODUCT EDITOR -->
+    <dialog id="product-dialog" class="app-dialog product-dialog" aria-labelledby="product-dialog-title">
+        <form id="product-form" class="app-dialog-card" novalidate>
+            <button type="button" class="app-dialog-close" data-close-product-dialog aria-label="Close">&times;</button>
+            <span class="app-dialog-eyebrow">Products &amp; Stock</span>
+            <h2 id="product-dialog-title">Add a product</h2>
+            <p id="product-dialog-description">Create a product with a selling price and stock alert level.</p>
+            <div class="expense-form-grid product-form-grid">
+                <label class="expense-field" for="product-sku"><span>SKU</span><input id="product-sku" name="sku" maxlength="100" required></label>
+                <label class="expense-field" for="product-name"><span>Product name</span><input id="product-name" name="name" maxlength="200" required></label>
+                <label class="expense-field" for="product-unit"><span>Unit</span><input id="product-unit" name="unit" value="each" maxlength="40" required></label>
+                <label class="expense-field" for="product-sale-price"><span>Selling price</span><input id="product-sale-price" name="sale_price" type="number" min="0" step="0.0001" inputmode="decimal" required></label>
+                <label class="expense-field" for="product-cost"><span>Unit cost</span><input id="product-cost" name="cost" type="number" min="0" step="0.0001" inputmode="decimal" value="0" required></label>
+                <label class="expense-field" for="product-reorder-point"><span>Low stock alert at</span><input id="product-reorder-point" name="reorder_point" type="number" min="0" step="0.0001" inputmode="decimal" value="0" required></label>
+                <label class="expense-field product-active-field" id="product-active-field" for="product-is-active" hidden><span>Product status</span><span class="product-active-control"><input id="product-is-active" name="is_active" type="checkbox" checked> Active</span></label>
+            </div>
+            <p class="expense-form-error" id="product-form-error" role="alert" hidden></p>
+            <div class="app-dialog-actions">
+                <button type="button" class="setting-button" data-close-product-dialog>Cancel</button>
+                <button type="submit" class="setting-button" id="product-save-button">Create product</button>
+            </div>
+        </form>
+    </dialog>
+
+
+    <!-- OPENING STOCK ENTRY -->
+    <dialog id="opening-stock-dialog" class="app-dialog product-dialog" aria-labelledby="opening-stock-title">
+        <form id="opening-stock-form" class="app-dialog-card" novalidate>
+            <button type="button" class="app-dialog-close" data-close-stock-dialog aria-label="Close">&times;</button>
+            <span class="app-dialog-eyebrow">Products &amp; Stock</span>
+            <h2 id="opening-stock-title">Record opening stock</h2>
+            <p id="opening-stock-product-name">Enter the initial quantity and its unit cost. This creates the inventory opening entry.</p>
+            <div class="expense-form-grid product-form-grid">
+                <label class="expense-field" for="opening-stock-quantity"><span>Quantity</span><input id="opening-stock-quantity" name="quantity" type="number" min="0.0001" step="0.0001" inputmode="decimal" required></label>
+                <label class="expense-field" for="opening-stock-unit-cost"><span>Unit cost</span><input id="opening-stock-unit-cost" name="unit_cost" type="number" min="0.0001" step="0.0001" inputmode="decimal" required></label>
+                <label class="expense-field" for="opening-stock-date"><span>Effective date</span><input id="opening-stock-date" name="effective_at" type="date" required></label>
+                <label class="expense-field product-field-wide" for="opening-stock-memo"><span>Note <span class="expense-optional">Optional</span></span><input id="opening-stock-memo" name="memo" maxlength="2000"></label>
+            </div>
+            <p class="expense-form-error" id="opening-stock-error" role="alert" hidden></p>
+            <div class="app-dialog-actions">
+                <button type="button" class="setting-button" data-close-stock-dialog>Cancel</button>
+                <button type="submit" class="setting-button" id="opening-stock-save-button">Record opening stock</button>
+            </div>
+        </form>
+    </dialog>
+
+
+    <!-- PROPOSAL DECISION CONFIRMATION -->
+    <dialog
+        id="proposal-decision-dialog"
+        class="app-dialog proposal-decision-dialog"
+        aria-labelledby="proposal-decision-title"
+        aria-describedby="proposal-decision-description"
+    >
+        <div class="app-dialog-card">
+            <button
+                type="button"
+                class="app-dialog-close"
+                id="proposal-decision-close"
+                aria-label="Close"
+            >
+                &times;
+            </button>
+
+            <span class="app-dialog-eyebrow">Review decision</span>
+            <h2 id="proposal-decision-title">Approve this expense proposal?</h2>
+            <p id="proposal-decision-description">
+                Approving authorises this expense for posting. It does not
+                automatically post it to the ledger.
+            </p>
+
+            <dl
+                class="proposal-details-grid proposal-decision-summary"
+                aria-label="Proposal summary"
+            >
+                <div class="proposal-detail">
+                    <dt>Vendor / payee</dt>
+                    <dd id="proposal-decision-vendor">—</dd>
+                </div>
+                <div class="proposal-detail">
+                    <dt>Amount</dt>
+                    <dd id="proposal-decision-amount">—</dd>
+                </div>
+                <div class="proposal-detail">
+                    <dt>Currency</dt>
+                    <dd id="proposal-decision-currency">—</dd>
+                </div>
+                <div class="proposal-detail">
+                    <dt>Current status</dt>
+                    <dd id="proposal-decision-status">—</dd>
+                </div>
+            </dl>
+
+            <label
+                class="expense-field proposal-decision-note-field"
+                for="proposal-decision-note"
+            >
+                <span>
+                    Reviewer note
+                    <span
+                        class="proposal-decision-note-requirement"
+                        id="proposal-decision-note-requirement"
+                    >Optional</span>
+                </span>
+                <textarea
+                    id="proposal-decision-note"
+                    name="decision_note"
+                    rows="4"
+                    maxlength="2000"
+                    aria-describedby="proposal-decision-note-help proposal-decision-error"
+                ></textarea>
+                <span class="expense-field-help" id="proposal-decision-note-help">
+                    Optional context for the audit trail. Maximum 2,000 characters.
+                </span>
+            </label>
+
+            <p
+                class="app-dialog-error proposal-decision-error"
+                id="proposal-decision-error"
+                role="alert"
+                hidden
+            ></p>
+
+            <div class="app-dialog-actions">
+                <button
+                    type="button"
+                    class="setting-button"
+                    id="proposal-decision-cancel"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    class="setting-button"
+                    id="proposal-decision-confirm"
+                >
+                    Approve proposal
+                </button>
+            </div>
+        </div>
+    </dialog>
 
 
     <!-- LOGOUT CONFIRMATION -->
