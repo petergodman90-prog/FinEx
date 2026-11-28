@@ -39,3 +39,6 @@ Thumbs.db
 /backups/
 *.dump
 *.sql.gz
+
+# Local Python environments
+.venv*/
